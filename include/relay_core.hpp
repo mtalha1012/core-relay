@@ -44,4 +44,35 @@ namespace relay {
 
     string planText(const vector<Command>& cmds);
 
+    // Task 3: one tick at a time
+    struct Simulation {
+        Level level;
+        Cell pos[3];
+        Cell cart;
+        bool cartFrozen;
+        bool hasCore;
+        int tick;
+        int deliveryTick;
+        ReplayResult result;
+        deque<Command> queue[3];
+        bool blocked[3];
+        Cell blockedCell[3];
+        vector<string> events;
+
+        Simulation();
+        void reset(const Level& lv);
+        void begin(const Level& lv, const Plans& p);
+        ReplayResult stepTick();
+        bool gateOpen() const;
+        string nextText(int a) const;
+        string resultText() const;
+        string snapshot() const;
+
+    private:
+        void act(int a);
+        void moveCart();
+        string blockReason(int a, Cell to) const;
+        void log(const string& s);
+    };
+
 }

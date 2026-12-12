@@ -158,4 +158,157 @@ namespace relay {
         }
         return s;
     }
+
+    // Simulation
+
+    Simulation::Simulation() { reset(trainingLevel()); }
+
+    void Simulation::reset(const Level& lv) {
+        level = lv;
+        pos[ENGINEER] = lv.engineer;
+        pos[SCOUT] = lv.scout;
+        pos[RUNNER] = lv.runner;
+        cart = lv.cartParking;
+        cartFrozen = false;
+        hasCore = false;
+        tick = 0;
+        deliveryTick = 0;
+        result = ReplayResult::Running;
+        for (int a = 0; a < 3; a++) {
+            queue[a].clear();
+            blocked[a] = false;
+            blockedCell[a] = Cell{-1, -1};
+        }
+        events.clear();
+    }
+
+    void Simulation::begin(const Level& lv, const Plans& p) {
+        reset(lv);
+        // copy the lists into fifo queues
+        for (Command c : p.engineer) queue[ENGINEER].push_back(c);
+        for (Command c : p.scout) queue[SCOUT].push_back(c);
+        for (Command c : p.runner) queue[RUNNER].push_back(c);
+    }
+
+    bool Simulation::gateOpen() const { return pos[ENGINEER] == level.plate; }
+
+    string Simulation::nextText(int a) const {
+        if (queue[a].empty()) return "none";
+        if (!queue[a].front()) return "Wait";
+        return cellName(*queue[a].front());
+    }
+
+    string Simulation::resultText() const {
+        if (result == ReplayResult::Delivered) return "Delivered on tick " + to_string(deliveryTick);
+        if (result == ReplayResult::Failed) return "Failed (tick 12 deadline)";
+        return "Running";
+    }
+
+    string Simulation::snapshot() const {
+        string s = "Tick " + to_string(tick);
+        s += " | Engineer " + cellName(pos[ENGINEER]);
+        s += " | Scout " + cellName(pos[SCOUT]);
+        s += " | Runner " + cellName(pos[RUNNER]);
+        s += " | Cart " + cellName(cart) + (cartFrozen ? " frozen" : " moving");
+        s += string(" | Gate ") + (gateOpen() ? "open" : "closed");
+        string core = "on floor";
+        if (result == ReplayResult::Delivered) core = "delivered";
+        else if (hasCore) core = "carried";
+        s += " | Core " + core;
+        s += " | " + resultText();
+        return s;
+    }
+
+    void Simulation::log(const string& s) {
+        events.push_back("Tick " + to_string(tick) + " | " + s);
+    }
+
+    string Simulation::blockReason(int a, Cell to) const {
+        if (!inBounds(level, to)) return "outside the board";
+        if (isWall(level, to)) return "wall";
+        int steps = abs(to.row - pos[a].row) + abs(to.col - pos[a].col);
+        if (steps != 1) return "not next to the robot";
+        if (to == level.gate && !gateOpen()) return "closed gate";
+        for (int b = 0; b < 3; b++) {
+            if (b != a && pos[b] == to) return "occupied by " + actorName(b);
+        }
+        if (cart == to) return "occupied by cart";
+        return "";
+    }
+
+    void Simulation::act(int a) {
+        if (queue[a].empty()) return; // empty queue, stay
+        Command cmd = queue[a].front();
+        string who = actorName(a);
+
+        if (!cmd) {
+            queue[a].pop_front();
+            log(who + " waits at " + cellName(pos[a]));
+            return;
+        }
+
+        Cell to = *cmd;
+        string why = blockReason(a, to);
+        if (!why.empty()) {
+            blocked[a] = true;
+            blockedCell[a] = to;
+            log(who + " at " + cellName(pos[a]) + " | " + cellName(to) + " blocked by " + why +
+                " | Move retained");
+            return;
+        }
+
+        Cell from = pos[a];
+        pos[a] = to;
+        queue[a].pop_front();
+        string line = who + " moved " + cellName(from) + " to " + cellName(to);
+
+        if (a == ENGINEER && to == level.plate) line += " | gate opens";
+        if (a == ENGINEER && from == level.plate) line += " | gate closes";
+        if (a == SCOUT && to == level.switchTile) {
+            cartFrozen = true; // frozen for the rest of the run
+            line += " | cart frozen at " + cellName(cart);
+        }
+        if (a == RUNNER && to == level.core && !hasCore) {
+            hasCore = true;
+            line += " | core collected";
+        }
+        if (a == RUNNER && to == level.exit && hasCore) {
+            result = ReplayResult::Delivered;
+            deliveryTick = tick;
+            line += " | core delivered";
+        }
+        log(line);
+    }
+
+    void Simulation::moveCart() {
+        if (cartFrozen) return;
+        Cell target = (cart == level.cartParking) ? level.exit : level.cartParking;
+        for (int a = 0; a < 3; a++) {
+            if (pos[a] == target) {
+                log("Cart stays at " + cellName(cart) + " | " + cellName(target) + " occupied by " +
+                    actorName(a));
+                return;
+            }
+        }
+        cart = target;
+    }
+
+    ReplayResult Simulation::stepTick() {
+        if (result != ReplayResult::Running) return result;
+        tick++;
+        for (int a = 0; a < 3; a++) blocked[a] = false;
+
+        // engineer, scout, runner, then cart
+        for (int a = 0; a < 3; a++) {
+            act(a);
+            if (result == ReplayResult::Delivered) return result; // stop right away
+        }
+        moveCart();
+
+        if (tick >= tickLimit) {
+            result = ReplayResult::Failed;
+            log("Deadline reached, mission failed");
+        }
+        return result;
+    }
 }
