@@ -9,19 +9,39 @@ using namespace std;
 
 namespace relay {
 
-enum Actor { ENGINEER = 0, SCOUT = 1, RUNNER = 2 };
-typedef Plans::Command Command;
+    enum Actor { ENGINEER = 0, SCOUT = 1, RUNNER = 2 };
+    typedef Plans::Command Command;
 
-const int maxAttempts = 100;
+    const int maxAttempts = 100;
 
-string cellName(Cell c);
-string actorName(int a);
-bool inBounds(const Level& lv, Cell c);
-bool isWall(const Level& lv, Cell c);
+    string cellName(Cell c);
+    string actorName(int a);
+    bool inBounds(const Level& lv, Cell c);
+    bool isWall(const Level& lv, Cell c);
 
-// task 1: bfs. path leaves out the start tile. nullopt = bad or unreachable
-optional<vector<Cell>> findPath(const Level& lv, Cell start, Cell goal,
-                                const vector<Cell>& blocked = {});
-vector<Cell> reachableCells(const Level& lv, Cell start, const vector<Cell>& blocked);
+    // Task 1: BFS. path leaves out the start tile. nullopt = bad or unreachable
+    optional<vector<Cell>> findPath(const Level& lv, Cell start, Cell goal,
+                                    const vector<Cell>& blocked = {});
+    vector<Cell> reachableCells(const Level& lv, Cell start, const vector<Cell>& blocked);
+
+    // Task 2: editable plans
+    struct Planner {
+        Level level;
+        Plans plans;
+        int selected = -1;
+
+        void load(const Level& lv);
+        vector<Command>& list(int a);
+        const vector<Command>& list(int a) const;
+        Cell startOf(int a) const;
+        Cell endpoint(int a) const;
+        string addDestination(int a, Cell target);
+        void addWait(int a);
+        void clearPlan(int a);
+        bool undoLast(int a);
+        void clearAll();
+    };
+
+    string planText(const vector<Command>& cmds);
 
 }
