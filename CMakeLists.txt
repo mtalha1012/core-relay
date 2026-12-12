@@ -8,6 +8,9 @@ add_library(relay_support STATIC src/relay_support.cpp)
 target_include_directories(relay_support PUBLIC include)
 target_compile_features(relay_support PUBLIC cxx_std_17)
 
+add_library(relay_core STATIC src/relay_core.cpp)
+target_link_libraries(relay_core PUBLIC relay_support)
+
 if(RELAY_BUILD_WINDOW)
     if(RELAY_RAYLIB_SOURCE_DIR)
         set(BUILD_EXAMPLES OFF CACHE BOOL "Build raylib examples" FORCE)
