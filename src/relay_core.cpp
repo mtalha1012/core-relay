@@ -311,4 +311,44 @@ namespace relay {
         }
         return result;
     }
+
+    // Level Generation
+    static MazeInfo carveMaze(mt19937& rng, Level& lv) {
+        lv.terrain = vector<string>(7, string(7, '#'));
+        bool seen[7][7] = {};
+        vector<Cell> stack;
+        MazeInfo info = {1, 0, 0, false};
+
+        lv.terrain[1][1] = '.';
+        seen[1][1] = true;
+        stack.push_back(Cell{1, 1});
+
+        while (!stack.empty()) {
+            Cell top = stack.back();
+            vector<int> opts;
+            for (int i = 0; i < 4; i++) {
+                int r = top.row + 2 * dr[i];
+                int c = top.col + 2 * dc[i];
+                // border stays intact
+                if (r >= 1 && r <= 5 && c >= 1 && c <= 5 && !seen[r][c]) opts.push_back(i);
+            }
+            if (opts.empty()) {
+                stack.pop_back();
+                continue;
+            }
+            int d = opts[rng() % opts.size()];
+            Cell next = {top.row + 2 * dr[d], top.col + 2 * dc[d]};
+            lv.terrain[top.row + dr[d]][top.col + dc[d]] = '.';
+            lv.terrain[next.row][next.col] = '.';
+            seen[next.row][next.col] = true;
+            info.rooms++;
+            info.passages++;
+            stack.push_back(next);
+        }
+
+        info.floors = reachableCells(lv, Cell{1, 1}, {}).size();
+        info.ok = (info.rooms == 9 && info.passages == 8 && info.floors == 17);
+        return info;
+    }
+
 }

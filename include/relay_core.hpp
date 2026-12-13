@@ -75,4 +75,13 @@ namespace relay {
         void log(const string& s);
     };
 
+    // Tasks 5 and 6: seeded maze and objectives
+    struct MazeInfo {
+        int rooms;
+        int passages;
+        int floors;
+        bool ok;
+    };
+
+
 }
