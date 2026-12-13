@@ -11,8 +11,11 @@ target_compile_features(relay_support PUBLIC cxx_std_17)
 add_library(relay_core STATIC src/relay_core.cpp)
 target_link_libraries(relay_core PUBLIC relay_support)
 
-add_executable(task4_trace trace/trace.cpp)
+add_executable(task4_trace trace/task4_trace.cpp)
 target_link_libraries(task4_trace PRIVATE relay_core)
+
+add_executable(task6_trace trace/task6_trace.cpp)
+target_link_libraries(task6_trace PRIVATE relay_core)
 
 if(RELAY_BUILD_WINDOW)
     if(RELAY_RAYLIB_SOURCE_DIR)

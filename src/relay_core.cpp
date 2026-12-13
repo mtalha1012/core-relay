@@ -351,4 +351,119 @@ namespace relay {
         return info;
     }
 
+    // Hooks for validateReplay, they use their own simulation
+    static Simulation replaySim;
+
+    static void replayStart(const Level& lv, const Plans& p) { replaySim.begin(lv, p); }
+
+    static ReplayResult replayStep() { return replaySim.stepTick(); }
+
+    static vector<Command> toCommands(const vector<Cell>& path) {
+        vector<Command> cmds;
+        for (Cell c : path) cmds.push_back(c);
+        return cmds;
+    }
+
+    static bool placeObjects(mt19937& rng, Level& lv, GenResult& res) {
+        // Random room for the runner
+        vector<Cell> rooms;
+        for (int r = 1; r <= 5; r += 2)
+            for (int c = 1; c <= 5; c += 2) rooms.push_back(Cell{r, c});
+        Cell start = rooms[rng() % rooms.size()];
+
+        // Farthest tile, row then col breaks ties
+        BfsData d = runBfs(lv, start, {});
+        Cell far = start;
+        int best = 0;
+        for (int r = 0; r < 7; r++)
+            for (int c = 0; c < 7; c++)
+                if (d.dist[r][c] > best) {
+                    best = d.dist[r][c];
+                    far = Cell{r, c};
+                }
+
+        vector<Cell> route;
+        route.push_back(start);
+        optional<vector<Cell>> first = findPath(lv, start, far);
+        for (Cell c : *first) route.push_back(c);
+
+        Cell parking = route.back();
+        route.pop_back();
+        int len = (int)route.size() - 1;
+        if (len < 4) return false;
+
+        Cell gate = route[len / 2];
+        Cell core = route[len / 2 + 1];
+        Cell exit = route[len];
+
+        // Gate blocked, core must be out of reach
+        vector<Cell> reach = reachableCells(lv, start, vector<Cell>{gate});
+        if (contains(reach, core)) return false;
+
+        lv.runner = start;
+        lv.gate = gate;
+        lv.core = core;
+        lv.exit = exit;
+        lv.cartParking = parking;
+
+        vector<Cell> runnerMoves(route.begin() + 1, route.end());
+        vector<SupportPlacement> options = supportPlacements(reach, route);
+        for (SupportPlacement p : options) {
+            lv.engineer = p.engineer;
+            lv.plate = p.plate;
+            lv.scout = p.scout;
+            lv.switchTile = p.switchTile;
+
+            optional<vector<Cell>> toPlate = findPath(lv, p.engineer, p.plate, vector<Cell>{gate});
+            optional<vector<Cell>> toSwitch = findPath(lv, p.scout, p.switchTile, vector<Cell>{gate});
+            if (!toPlate || !toSwitch) continue;
+
+            Plans direct;
+            direct.engineer = toCommands(*toPlate);
+            direct.scout = toCommands(*toSwitch);
+            direct.runner = toCommands(runnerMoves);
+
+            ReplayHooks hooks;
+            hooks.start = replayStart;
+            hooks.step = replayStep;
+            optional<WinningReplay> win = validateReplay(lv, direct, hooks);
+            if (win) {
+                res.level = lv;
+                res.plan = win->plans;
+                res.deliveryTick = win->deliveryTick;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    GenResult generateLevel(unsigned seed, bool forceReject) {
+        GenResult res;
+        res.ok = false;
+        res.seed = seed;
+        res.attempt = 0;
+        res.deliveryTick = 0;
+        res.maze = MazeInfo{0, 0, 0, false};
+        res.level = trainingLevel();
+
+        mt19937 rng(seed);
+        for (int attempt = 1; attempt <= maxAttempts; attempt++) {
+            Level lv = trainingLevel();
+            MazeInfo info = carveMaze(rng, lv);
+            res.attempt = attempt;
+            res.maze = info;
+            if (!info.ok) continue;
+            if (forceReject) continue;
+            if (placeObjects(rng, lv, res)) {
+                res.ok = true;
+                res.message = "Seed " + to_string(seed) + " accepted at attempt " + to_string(attempt);
+                return res;
+            }
+        }
+        res.message = "No winning board after " + to_string(maxAttempts) +
+                    " attempts, the fixed map still works";
+        return res;
+    }
+
+
 }

@@ -83,5 +83,17 @@ namespace relay {
         bool ok;
     };
 
+    struct GenResult {
+        bool ok;
+        unsigned seed;
+        int attempt;
+        int deliveryTick;
+        MazeInfo maze;
+        Level level;
+        Plans plan;
+        string message;
+    };
+
+    GenResult generateLevel(unsigned seed, bool forceReject = false);
 
 }
