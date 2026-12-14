@@ -160,7 +160,6 @@ bool prepareEdit() {
 }
 
 void boardClick(Cell c, bool right) {
-    if (!prepareEdit()) return;
     if (!right) {
         for (int a = 0; a < 3; a++) {
             if (sim.pos[a] == c) { // clicking a robot selects it
@@ -170,6 +169,7 @@ void boardClick(Cell c, bool right) {
             }
         }
     }
+    if (!prepareEdit()) return;
     if (planner.selected < 0) {
         msg = "Select a robot first.";
         return;
