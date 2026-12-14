@@ -31,4 +31,6 @@ If raylib is not found, CMake downloads 5.5 by itself. To use a local copy add `
 
 Font: Roboto (Apache 2.0), ascii subset embedded in `src/font_data.h`.
 
-Full screen: F11 or the Full screen button (Esc leaves it). The window is also resizable.
+Sprites: all pictures are in `assets/` (engineer, scout, runner, floor, wall, plate, switch, gate open and closed, core, cart and frozen cart, exit, parking) and are embedded in `src/sprite_data.h`, so the exe needs no extra files. The board sprites are drawn by `python tools/make_tile_sprites.py`. After changing any picture run `python tools/embed_sprites.py` to rebuild the header.
+
+The game starts in full screen. F11 or the Full screen button switches, Esc leaves it. The window is also resizable.

@@ -1,6 +1,7 @@
 #include "raylib.h"
 #include "relay_core.hpp"
 #include "font_data.h"
+#include "sprite_data.h"
 #include <map>
 #include <string>
 #include <vector>
@@ -64,6 +65,50 @@ const Color bgColor = {243, 245, 249, 255};
 const Color inkColor = {30, 36, 48, 255};
 const Color softInk = {105, 114, 130, 255};
 const Color accent = {52, 104, 220, 255};
+
+// ---------- sprites ----------
+
+map<string, Texture2D> spriteTex;
+
+void loadSprites() {
+    for (int i = 0; i < spriteFileCount; i++) {
+        Image img = LoadImageFromMemory(".png", spriteFiles[i].data, spriteFiles[i].size);
+        if (img.data == NULL) continue;
+        ImageFormat(&img, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8);
+        Texture2D t = LoadTextureFromImage(img);
+        UnloadImage(img);
+        GenTextureMipmaps(&t); // smooth when drawn small
+        SetTextureFilter(t, TEXTURE_FILTER_TRILINEAR);
+        spriteTex[spriteFiles[i].name] = t;
+    }
+}
+
+void unloadSprites() {
+    for (auto& it : spriteTex) UnloadTexture(it.second);
+    spriteTex.clear();
+}
+
+bool hasSprite(const string& name) { return spriteTex.count(name) > 0; }
+
+// draws a sprite into a box, keeping its shape, feet on the bottom edge
+bool drawSprite(const string& name, Rectangle dst) {
+    auto it = spriteTex.find(name);
+    if (it == spriteTex.end()) return false;
+    Texture2D t = it->second;
+    float s = min(dst.width / t.width, dst.height / t.height);
+    float w = t.width * s, h = t.height * s;
+    DrawTexturePro(t, Rectangle{0, 0, (float)t.width, (float)t.height},
+                   Rectangle{dst.x + (dst.width - w) / 2, dst.y + dst.height - h, w, h},
+                   Vector2{0, 0}, 0.0f, WHITE);
+    return true;
+}
+
+// sprite with its feet at (cx, bottom), h pixels tall
+void drawSpriteAt(const string& name, float cx, float bottom, float h) {
+    drawSprite(name, Rectangle{cx - h, bottom - h, h * 2, h});
+}
+
+const char* actorSprite[3] = {"engineer", "scout", "runner"};
 
 Color robotColor(int a) {
     if (a == ENGINEER) return Color{30, 120, 220, 255};
@@ -235,38 +280,49 @@ void drawTerrain() {
             Rectangle rect = tileRect(here);
             Rectangle box = {rect.x + 1.5f, rect.y + 1.5f, rect.width - 3, rect.height - 3};
             bool wall = lv.terrain[r][c] == '#';
-            DrawRectangleRounded(box, 0.12f, 6, wall ? Color{58, 64, 82, 255} : Color{255, 255, 255, 255});
+            if (!drawSprite(wall ? "wall" : "floor", box)) {
+                DrawRectangleRounded(box, 0.12f, 6, wall ? Color{58, 64, 82, 255} : Color{255, 255, 255, 255});
+                if (!wall) DrawRectangleRoundedLines(box, 0.12f, 6, Color{205, 211, 224, 255});
+            }
             if (wall) continue;
-            DrawRectangleRoundedLines(box, 0.12f, 6, Color{205, 211, 224, 255});
+            // object picture sits above the label strip
+            Rectangle pic = {rect.x + 8, rect.y + 4, rect.width - 16, rect.height - 22};
             Rectangle in = {rect.x + 9, rect.y + 9, rect.width - 18, rect.height - 34};
+            if (here == lv.cartParking) {
+                drawSprite("park", pic);
+                tag(rect, "PARK", softInk);
+            }
             if (here == lv.plate) {
-                DrawRectangleRounded(in, 0.2f, 6, Color{255, 214, 102, 255});
+                if (!drawSprite("plate", pic)) DrawRectangleRounded(in, 0.2f, 6, Color{255, 214, 102, 255});
                 tag(rect, "PLATE", Color{140, 100, 0, 255});
             }
             if (here == lv.switchTile) {
-                DrawRectangleRounded(in, 0.2f, 6, Color{214, 196, 244, 255});
+                if (!drawSprite("switch", pic)) DrawRectangleRounded(in, 0.2f, 6, Color{214, 196, 244, 255});
                 tag(rect, "SWITCH", Color{95, 60, 150, 255});
             }
             if (here == lv.exit) {
-                DrawRectangleRounded(in, 0.2f, 6, Color{176, 230, 186, 255});
+                if (!drawSprite("exit", pic)) DrawRectangleRounded(in, 0.2f, 6, Color{176, 230, 186, 255});
                 tag(rect, "EXIT", Color{30, 110, 50, 255});
             }
-            if (here == lv.cartParking) tag(rect, "PARK", softInk);
             if (here == lv.gate) {
                 Color brown = Color{140, 98, 62, 255};
-                if (sim.gateOpen()) {
-                    DrawRectangleRoundedLines(in, 0.2f, 6, brown);
-                    DrawRectangleRoundedLines(Rectangle{in.x + 1, in.y + 1, in.width - 2, in.height - 2}, 0.2f, 6, brown);
-                    tag(rect, "GATE open", brown);
-                } else {
-                    DrawRectangleRounded(in, 0.2f, 6, brown);
-                    tag(rect, "GATE closed", brown);
+                bool open = sim.gateOpen();
+                if (!drawSprite(open ? "gate_open" : "gate_closed", pic)) {
+                    if (open) {
+                        DrawRectangleRoundedLines(in, 0.2f, 6, brown);
+                        DrawRectangleRoundedLines(Rectangle{in.x + 1, in.y + 1, in.width - 2, in.height - 2}, 0.2f, 6, brown);
+                    } else {
+                        DrawRectangleRounded(in, 0.2f, 6, brown);
+                    }
                 }
+                tag(rect, open ? "GATE open" : "GATE closed", brown);
             }
             if (here == lv.core && !sim.hasCore) {
-                Vector2 mid = {in.x + in.width / 2, in.y + in.height / 2};
-                DrawCircleV(mid, tile / 6.0f + 2, Color{210, 150, 0, 255});
-                DrawCircleV(mid, tile / 6.0f, Color{255, 200, 40, 255});
+                if (!drawSprite("core", pic)) {
+                    Vector2 mid = {in.x + in.width / 2, in.y + in.height / 2};
+                    DrawCircleV(mid, tile / 6.0f + 2, Color{210, 150, 0, 255});
+                    DrawCircleV(mid, tile / 6.0f, Color{255, 200, 40, 255});
+                }
                 tag(rect, "CORE", Color{140, 100, 0, 255});
             }
         }
@@ -301,21 +357,36 @@ void drawRoutes() {
 void drawActors() {
     // cart
     Rectangle cr = tileRect(sim.cart);
-    float cs = tile * 0.46f;
-    Rectangle body = {cr.x + (cr.width - cs) / 2, cr.y + (cr.height - cs) / 2 - 4, cs, cs};
-    DrawRectangleRounded(body, 0.25f, 6, sim.cartFrozen ? Color{130, 138, 150, 255} : Color{70, 150, 165, 255});
-    centerText(body, "C", 20, WHITE, true);
-    text(sim.cartFrozen ? "cart frozen" : "cart moving", cr.x + 6, cr.y + 5, 11, softInk, true);
+    Rectangle cpic = {cr.x + 10, cr.y + 8, cr.width - 20, cr.height - 26};
+    if (!drawSprite(sim.cartFrozen ? "cart_frozen" : "cart", cpic)) {
+        float cs = tile * 0.46f;
+        Rectangle body = {cr.x + (cr.width - cs) / 2, cr.y + (cr.height - cs) / 2 - 4, cs, cs};
+        DrawRectangleRounded(body, 0.25f, 6, sim.cartFrozen ? Color{130, 138, 150, 255} : Color{70, 150, 165, 255});
+        centerText(body, "C", 20, WHITE, true);
+        text(sim.cartFrozen ? "cart frozen" : "cart moving", cr.x + 6, cr.y + 5, 11, softInk, true);
+    }
 
     const char* letters[3] = {"E", "S", "R"};
     for (int a = 0; a < 3; a++) {
         Rectangle r = tileRect(sim.pos[a]);
         Vector2 mid = {r.x + r.width / 2, r.y + r.height / 2 - 4};
         float rad = tile * 0.27f;
-        DrawCircleV(Vector2{mid.x, mid.y + 2}, rad, Fade(BLACK, 0.12f)); // shadow
-        DrawCircleV(mid, rad, robotColor(a));
-        if (a == RUNNER && sim.hasCore) DrawRing(mid, rad + 2, rad + 5, 0, 360, 40, Color{255, 200, 40, 255});
-        centerText(Rectangle{mid.x - rad, mid.y - rad, rad * 2, rad * 2}, letters[a], 22, WHITE, true);
+        if (hasSprite(actorSprite[a])) {
+            float bottom = r.y + r.height - tile * 0.07f;
+            float h = a == RUNNER ? tile * 0.62f : tile * 0.84f;
+            DrawEllipse((int)mid.x, (int)bottom, tile * 0.2f, tile * 0.05f, Fade(BLACK, 0.18f)); // shadow
+            drawSpriteAt(actorSprite[a], mid.x, bottom, h);
+            if (a == RUNNER && sim.hasCore) { // runner carries the core
+                Vector2 c = {mid.x + tile * 0.22f, r.y + tile * 0.22f};
+                DrawCircleV(c, tile * 0.15f, Fade(Color{255, 200, 40, 255}, 0.35f));
+                drawSpriteAt("core", c.x, c.y + tile * 0.12f, tile * 0.26f);
+            }
+        } else {
+            DrawCircleV(Vector2{mid.x, mid.y + 2}, rad, Fade(BLACK, 0.12f)); // shadow
+            DrawCircleV(mid, rad, robotColor(a));
+            if (a == RUNNER && sim.hasCore) DrawRing(mid, rad + 2, rad + 5, 0, 360, 40, Color{255, 200, 40, 255});
+            centerText(Rectangle{mid.x - rad, mid.y - rad, rad * 2, rad * 2}, letters[a], 22, WHITE, true);
+        }
         if (planner.selected == a) DrawRectangleRoundedLines(Rectangle{r.x + 2, r.y + 2, r.width - 4, r.height - 4}, 0.12f, 6, Color{255, 190, 0, 255});
         if (started && sim.blocked[a]) {
             Rectangle b = tileRect(sim.blockedCell[a]);
@@ -434,7 +505,8 @@ void drawPanel() {
     text("COMMANDS", x, 416, 12, softInk, true);
     for (int a = 0; a < 3; a++) {
         int ry = 436 + a * 50;
-        DrawCircle(x + 8, ry + 10, 7, robotColor(a));
+        if (hasSprite(actorSprite[a])) drawSpriteAt(actorSprite[a], x + 8, ry + 20, 24);
+        else DrawCircle(x + 8, ry + 10, 7, robotColor(a));
         string line = planText(planner.list(a));
         text(actorName(a), x + 22, ry, 15, inkColor, true);
         text(fit(line, 14, 380), x + 100, ry + 1, 14, inkColor);
@@ -456,9 +528,11 @@ void drawPanel() {
 int main() {
     SetConfigFlags(FLAG_MSAA_4X_HINT | FLAG_WINDOW_RESIZABLE);
     InitWindow(winW, winH, "Core Relay");
+    ToggleBorderlessWindowed(); // start in full screen, F11 or Esc goes back to a window
     SetWindowMinSize(900, 555);
     SetExitKey(KEY_NULL); // esc only leaves full screen
     SetTargetFPS(60);
+    loadSprites();
     loadFixed();
 
     while (!WindowShouldClose()) {
@@ -515,6 +589,7 @@ int main() {
         EndDrawing();
     }
 
+    unloadSprites();
     unloadFonts();
     CloseWindow();
     return 0;
