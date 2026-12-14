@@ -316,7 +316,6 @@ void drawActors() {
         DrawCircleV(mid, rad, robotColor(a));
         if (a == RUNNER && sim.hasCore) DrawRing(mid, rad + 2, rad + 5, 0, 360, 40, Color{255, 200, 40, 255});
         centerText(Rectangle{mid.x - rad, mid.y - rad, rad * 2, rad * 2}, letters[a], 22, WHITE, true);
-        if (a == RUNNER && sim.hasCore) tag(r, "has core", Color{140, 100, 0, 255});
         if (planner.selected == a) DrawRectangleRoundedLines(Rectangle{r.x + 2, r.y + 2, r.width - 4, r.height - 4}, 0.12f, 6, Color{255, 190, 0, 255});
         if (started && sim.blocked[a]) {
             Rectangle b = tileRect(sim.blockedCell[a]);
