@@ -17,6 +17,10 @@ target_link_libraries(task4_trace PRIVATE relay_core)
 add_executable(task6_trace trace/task6_trace.cpp)
 target_link_libraries(task6_trace PRIVATE relay_core)
 
+# console checks, no raylib needed
+add_executable(relay_checks tests/checks.cpp)
+target_link_libraries(relay_checks PRIVATE relay_core)
+
 if(RELAY_BUILD_WINDOW)
     if(RELAY_RAYLIB_SOURCE_DIR)
         set(BUILD_EXAMPLES OFF CACHE BOOL "Build raylib examples" FORCE)
